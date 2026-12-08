@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "recon": {
+      "command": "npm",
+      "args": ["--prefix", "server", "run", "--silent", "mcp"],
+      "env": { "GCP_PROJECT": "your-gcp-project", "RECON_USER": "maya" }
+    }
+  }
+}

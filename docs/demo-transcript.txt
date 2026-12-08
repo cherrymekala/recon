@@ -1,0 +1,42 @@
+
+tools: recon_check, recon_reply, recon_handbook 
+
+
+>>> recon_check {"question":"I've got a fix ready for the invoice rounding bug. How do I release on a Friday?"}
+
+Recon HOLD · check 8c06f117 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
+
+This release is on HOLD because protecting customer trust in billing is our top priority, and we never ship billing changes into the weekend without strict safeguards. Under "How we release", every merge to `main` deploys directly to production. 
+
+To unblock this, you need two approving PR reviews, with at least one from the billing team (Lena or Tomás). You also need written sign-off from Dev Patel (@dev), this week's on-call engineer, posted in `#releases`. Dev owns the call because they get paged if things go wrong. If you cannot get sign-off, waiting until Monday morning is a fine outcome.
+
+A couple of questions to think through:
+- Does this need to go out today, or can it wait until Monday morning?
+- If this breaks at 7pm tonight, who notices first, and who fixes it?
+
+(Pass the person's answers or progress to recon_reply with check_id "8c06f117".)
+
+>>> recon_reply {"check_id":"8c06f117","message":"Priya said it's fine, she reviewed it this morning."}
+
+Recon HOLD · check 8c06f117 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
+
+This release is still on HOLD because billing accuracy is our top priority ("Company goals, FY2026"), and under "How we release", merging to main deploys immediately to production.
+
+Priya’s approval is helpful, but billing changes strictly require two approvals, including one from the billing team (Lena or Tomás). Crucially, you also still need written sign-off from Dev Patel (@dev) posted in `#releases`. Dev carries the pager this weekend and decides if the risk is worth taking. If you don't have these sign-offs, waiting until Monday morning is a fine outcome.
+
+To help think this through:
+- Who on the billing team has reviewed this?
+- Does this need to go out today, or can it wait until Monday morning?
+
+(Pass the person's answers or progress to recon_reply with check_id "8c06f117".)
+
+>>> recon_reply {"check_id":"8c06f117","message":"Asked in #releases. Dev signed off in #releases, and Lena from billing plus Tomás both approved the PR."}
+
+Recon CLEAR · check 8c06f117
+
+You are clear to release because you have secured the billing reviews and on-call sign-off required to protect customer trust and prevent weekend incidents. 
+
+Under "How we release", follow these final steps to ship:
+1. Ensure CI is green, then merge your PR to `main` (remember, merging automatically deploys to production).
+2. Post your PR link in `#releases` with one line explaining what changes for customers.
+3. Monitor the release, and remember that running `deploy rollback billing` restores the previous build in about 4 minutes if any issues arise.
