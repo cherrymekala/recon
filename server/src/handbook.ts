@@ -39,6 +39,8 @@ const Rule = z.object({
   requires: z.array(Requirement).default([]),
   verdict: z.enum(["hold", "warn"]),
   forbid_advice: z.array(z.string()).default([]),
+  // The reasons behind the rule: what someone should understand, not just obey.
+  insights: z.array(z.object({ id: z.string(), idea: z.string() })).default([]),
   questions: z.array(z.string()).default([]),
 });
 export type Rule = z.infer<typeof Rule> & { page: string };

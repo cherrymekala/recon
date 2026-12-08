@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadHandbook, onCallFor } from "../src/handbook.js";
-import { applyEvidence, checkSigners, checkOutput, extractIntent, matchRules, toFindings, effectiveDate, decide } from "../src/guardrails.js";
+import { applyEvidence, checkSigners, uncoveredTopics, checkOutput, extractIntent, matchRules, toFindings, effectiveDate, decide } from "../src/guardrails.js";
 import { Recon } from "../src/harness.js";
 import { ScriptedLLM } from "../src/llm.js";
 import { Store } from "../src/store.js";
+import { buildRadar } from "../src/radar.js";
 
 const hb = loadHandbook(resolve(__dirname, "../../handbook"));
 const FRIDAY = new Date("2026-12-11T15:30:00Z");
@@ -43,7 +44,7 @@ describe("intent", () => {
 });
 
 describe("rules", () => {
-  const intent = { actions: ["release" as const], services: [], day: null, date: null, summary: "" };
+  const intent = { actions: ["release" as const], services: [], day: null, date: null, summary: "", topics: [] };
   it("holds a Friday release and clears a Tuesday one", () => {
     expect(decide(toFindings(matchRules(hb.rules, intent, FRIDAY)))).toBe("hold");
     expect(decide(toFindings(matchRules(hb.rules, intent, TUESDAY)))).toBe("clear");
@@ -82,6 +83,12 @@ describe("evidence", () => {
   });
 });
 
+describe("gaps", () => {
+  it("finds topics no page mentions", () => {
+    expect(uncoveredTopics(hb, ["feature flag", "ramp", "friday release"])).toEqual(["feature flag", "ramp"]);
+  });
+});
+
 describe("signers", () => {
   const req = hb.rules.find((r) => r.id === "billing-two-reviewers")!.requires[0];
   const r = { ...req, met: false };
@@ -107,29 +114,89 @@ describe("output check", () => {
 
 describe("harness", () => {
   const store = () => new Store(join(mkdtempSync(join(tmpdir(), "recon-")), "c.jsonl"));
-  const intent = { actions: ["release"], services: [], day: "fri", date: null, summary: "release on Friday" };
+  const intent = { actions: ["release"], services: [], day: "fri", date: null, summary: "release on Friday", topics: ["friday release"] };
+  const isGrade = (s: string) => s.startsWith("You compare");
+  const isPredict = (s: string) => s.includes("reason it out");
+  const MAYA = "I guess if it breaks at 7pm nobody is around until Monday, and I'd roll it back.";
+  const grade = { skip_requested: false, insights: [
+    { id: "quiet_weekend", shown: true, quote: "nobody is around until Monday" },
+    { id: "know_rollback", shown: true, quote: "I'd roll it back" },
+    { id: "billing_trust", shown: true, quote: "customers were angry in March" }, // not in her words
+  ] };
+  const good = 'Per "How we release", Friday releases need sign-off from Dev. Has Dev seen it?';
+  const llmFor = (opts: { predict?: string; reply?: string } = {}) =>
+    new ScriptedLLM((s, u) =>
+      isIntent(s) ? intent
+      : isEvidence(s) ? { claims: u.includes("Dev signed off") ? [{ requirement_id: "oncall_signoff", claimed: true, quote: "Dev signed off", people: ["Dev"] }] : [] }
+      : isGrade(s) ? grade
+      : isPredict(s) ? (opts.predict ?? "Picture it: this goes out at 4pm and invoices break at 7pm. What happens next? (Reply \"just tell me\" to skip.)")
+      : (opts.reply ?? good));
 
-  it("replaces a reply that fails the output check twice with a safe template", async () => {
-    const llm = new ScriptedLLM((s) => (isIntent(s) ? intent : isEvidence(s) ? { claims: [] } : "Just merge to main, CI will deploy it."));
-    const r = await new Recon({ hb, llm, store: store(), now: () => TUESDAY }).check({ question: "how do I release on a Friday?" });
+  it("asks Maya to reason first, without giving the rule away", async () => {
+    const r = await new Recon({ hb, llm: llmFor(), store: store(), now: () => TUESDAY }).check({ question: "how do I release on a Friday?", user: "maya" });
+    expect(r.stage).toBe("predict");
     expect(r.decision).toBe("hold");
-    expect(r.replySource).toBe("fallback");
-    expect(r.reply).toContain("Dev Patel");
-    expect(r.spans.filter((s) => s.kind === "guard" && s.status === "flagged").length).toBeGreaterThanOrEqual(2);
+    expect(r.reply).not.toMatch(/sign-?off|Dev|How we release/i);
   });
 
-  it("moves from hold to clear once the on-call engineer signs off", async () => {
-    const good = 'Per "How we release", Friday releases need sign-off from Dev. Has Dev seen it?';
-    const llm = new ScriptedLLM((s, u) =>
-      isIntent(s) ? intent : isEvidence(s) ? { claims: u.includes("Dev signed off") ? [{ requirement_id: "oncall_signoff", claimed: true, quote: "Dev signed off", people: ["Dev"] }] : [] } : good,
-    );
+  it("rejects a predict question that leaks the rule", async () => {
+    const r = await new Recon({ hb, llm: llmFor({ predict: "You need on-call sign-off from Dev. What do you think?" }), store: store(), now: () => TUESDAY }).check({ question: "how do I release on a Friday?", user: "maya" });
+    expect(r.replySource).toBe("fallback");
+    expect(r.spans.filter((x) => x.name === "check question" && x.status === "flagged")).toHaveLength(2);
+  });
+
+  it("credits only ideas that are really in her words, then holds until Dev signs off", async () => {
     const st = store();
-    const recon = new Recon({ hb, llm, store: st, now: () => TUESDAY });
-    const first = await recon.check({ question: "how do I release on a Friday?" });
-    expect(first.decision).toBe("hold");
-    const second = await recon.reply(first.id, "Dev signed off in #releases");
-    expect(second.decision).toBe("clear");
-    expect(st.all()).toHaveLength(1);
-    expect(st.get(first.id)?.turns).toHaveLength(4);
+    const recon = new Recon({ hb, llm: llmFor(), store: st, now: () => TUESDAY });
+    const first = await recon.check({ question: "how do I release on a Friday?", user: "maya" });
+    const coached = await recon.reply(first.id, MAYA);
+    const status = Object.fromEntries(coached.coaching.insights.map((i) => [i.id, i.status]));
+    expect(status).toMatchObject({ quiet_weekend: "got", know_rollback: "got", billing_trust: "missed", pager_owns_risk: "missed" });
+    expect(coached.stage).toBe("act");
+    expect(coached.decision).toBe("hold");
+    const done = await recon.reply(first.id, "Dev signed off in #releases");
+    expect(done.decision).toBe("clear");
+    expect(st.get(first.id)?.turns).toHaveLength(6);
+  });
+
+  it("next time, skips what she showed and re-asks what she missed", async () => {
+    const st = store();
+    const recon = new Recon({ hb, llm: llmFor(), store: st, now: () => TUESDAY });
+    const first = await recon.check({ question: "how do I release on a Friday?", user: "maya" });
+    await recon.reply(first.id, MAYA);
+    const again = await recon.check({ question: "releasing another fix this Friday", user: "maya" });
+    const by = Object.fromEntries(again.coaching.insights.map((i) => [i.id, i]));
+    expect(by.quiet_weekend.status).toBe("known");
+    expect(by.billing_trust).toMatchObject({ status: "missed", before: "missed" });
+    const other = await recon.check({ question: "how do I release on a Friday?", user: "sam" });
+    expect(other.coaching.insights.every((i) => i.status !== "known")).toBe(true);
+  });
+
+  it("answers plainly when she asks to skip", async () => {
+    const recon = new Recon({ hb, llm: llmFor(), store: store(), now: () => TUESDAY });
+    const first = await recon.check({ question: "how do I release on a Friday?", user: "maya" });
+    const r = await recon.reply(first.id, "just tell me, I'm in a hurry");
+    expect(r.coaching.skipped).toBe(true);
+    expect(r.coaching.insights.every((i) => i.status === "skipped")).toBe(true);
+  });
+
+  it("replaces a reply that fails the output check twice with a safe template", async () => {
+    const recon = new Recon({ hb, llm: llmFor({ reply: "Just merge to main, CI will deploy it." }), store: store(), now: () => TUESDAY });
+    const first = await recon.check({ question: "how do I release on a Friday?", user: "maya" });
+    const r = await recon.reply(first.id, MAYA);
+    expect(r.replySource).toBe("fallback");
+    expect(r.reply).toContain("Dev Patel");
+  });
+
+  it("radar shows who improved, what people miss, and questions no page answers", async () => {
+    const st = store();
+    const recon = new Recon({ hb, llm: llmFor(), store: st, now: () => TUESDAY });
+    const a = await recon.check({ question: "how do I release on a Friday?", user: "maya" });
+    await recon.reply(a.id, MAYA);
+    const b = await recon.check({ question: "releasing another fix this Friday", user: "maya" });
+    await recon.reply(b.id, "Dev gets paged, so it's his call, and billing errors hurt customer trust.");
+    const radar = buildRadar(hb, st.all());
+    expect(radar.people[0].user).toBe("maya");
+    expect(radar.insights.find((i) => i.id === "pager_owns_risk")?.asked).toBe(2);
   });
 });

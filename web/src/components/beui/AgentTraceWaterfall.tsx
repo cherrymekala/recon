@@ -1,7 +1,7 @@
 // Stand-in for @beui-pro/agent-traces-waterfall (same prop names, subset).
 import type { ReactNode } from "react";
 
-export type TraceSpanKind = "retrieval" | "llm" | "rule" | "guard";
+export type TraceSpanKind = "retrieval" | "llm" | "rule" | "guard" | "coach";
 export interface TraceSpan {
   id: string;
   name: string;
@@ -17,6 +17,7 @@ const KIND: Record<TraceSpanKind, { label: string; bar: string; pill: string }> 
   llm: { label: "Model", bar: "bg-violet-400", pill: "bg-violet-50 text-violet-700" },
   rule: { label: "Rule", bar: "bg-amber-400", pill: "bg-amber-50 text-amber-800" },
   guard: { label: "Guard", bar: "bg-rose-400", pill: "bg-rose-50 text-rose-700" },
+  coach: { label: "Coach", bar: "bg-emerald-400", pill: "bg-emerald-50 text-emerald-700" },
 };
 
 export function AgentTraceWaterfall(props: {

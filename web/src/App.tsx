@@ -4,8 +4,10 @@ import type { Check, Decision } from "./api/types";
 import { AgentRunsList, type AgentRun } from "./components/beui/AgentRunsList";
 import { AgentTraceWaterfall, type TraceRun } from "./components/beui/AgentTraceWaterfall";
 import { useUI } from "./store";
+import { RadarView } from "./Radar";
 
 const TONE: Record<Decision, AgentRun["statusTone"]> = { hold: "danger", warn: "warning", clear: "success" };
+const PREDICT = { cls: "border-sky-200 bg-sky-50 text-sky-900", title: "Thinking it through: Recon asked for their reasoning before the rule" };
 const BANNER: Record<Decision, { cls: string; title: string }> = {
   hold: { cls: "border-rose-200 bg-rose-50 text-rose-900", title: "Held: doesn't fit how Northwind works yet" },
   warn: { cls: "border-amber-200 bg-amber-50 text-amber-900", title: "Warned: go ahead, with care" },
@@ -15,7 +17,7 @@ const time = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday:
 
 export default function App() {
   const { data: checks = [], isLoading, error } = useChecks();
-  const { selectedId, filter, select, setFilter } = useUI();
+  const { selectedId, filter, select, setFilter, view, setView } = useUI();
   const shown = checks.filter((c) => filter === "all" || c.decision === filter);
   const current = checks.find((c) => c.id === selectedId) ?? null;
   const count = (d: Decision) => checks.filter((c) => c.decision === d).length;
@@ -25,12 +27,22 @@ export default function App() {
       <header className="flex items-center justify-between border-b border-stone-200 bg-white px-5 py-3">
         <div>
           <h1 className="text-base font-semibold tracking-tight">Recon console</h1>
-          <p className="text-xs text-stone-500">Every time someone at Northwind checked something with Recon, from any AI tool: what Recon decided, and why.</p>
+          <p className="text-xs text-stone-500">Is Northwind getting sharper? What people reasoned out themselves, what they missed, and what no page answers yet.</p>
         </div>
-        <button onClick={() => select(null)} className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-700">
-          Ask Recon
-        </button>
+        <nav className="flex items-center gap-1 text-xs">
+          {(["radar", "checks"] as const).map((v) => (
+            <button key={v} onClick={() => setView(v)} className={`rounded-md px-3 py-1.5 ${view === v ? "bg-stone-200 font-medium" : "text-stone-600 hover:bg-stone-100"}`}>
+              {v === "radar" ? "Radar" : "Conversations"}
+            </button>
+          ))}
+          <button onClick={() => { select(null); setView("checks"); }} className="ml-2 rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white hover:bg-stone-700">
+            Ask Recon
+          </button>
+        </nav>
       </header>
+      {view === "radar" ? (
+        <main className="min-h-0 flex-1 overflow-y-auto"><RadarView /></main>
+      ) : (
       <div className="flex min-h-0 flex-1">
         <aside className="w-80 shrink-0 border-r border-stone-200 bg-stone-50 pt-3">
           <AgentRunsList
@@ -60,6 +72,7 @@ export default function App() {
           {current ? <CheckView check={current} /> : <NewCheck />}
         </main>
       </div>
+      )}
     </div>
   );
 }
@@ -68,7 +81,7 @@ function CheckView({ check }: { check: Check }) {
   const { selectedSpan, selectSpan } = useUI();
   const { data: hb } = useHandbook();
   const pageTitle = (id: string) => hb?.pages.find((p) => p.id === id)?.title ?? id;
-  const banner = BANNER[check.decision];
+  const banner = check.stage === "predict" ? PREDICT : BANNER[check.decision];
   let t = 0;
   const run: TraceRun = {
     id: check.id,
@@ -111,7 +124,7 @@ function CheckView({ check }: { check: Check }) {
               {turn.text}
             </div>
           ))}
-          <Composer checkId={check.id} placeholder={check.decision === "clear" ? "Ask a follow-up…" : `Answer as ${check.user}, e.g. "Dev signed off in #releases"`} />
+          <Composer checkId={check.id} placeholder={check.stage === "predict" ? `Answer as ${check.user}: what do you think happens?` : check.decision === "clear" ? "Ask a follow-up…" : `Answer as ${check.user}, e.g. "Dev signed off in #releases"`} />
         </section>
 
         <section className="space-y-3">
@@ -124,6 +137,13 @@ function CheckView({ check }: { check: Check }) {
               ))}
             </div>
           </div>
+          <Coaching check={check} />
+          {check.gap?.length ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <p className="font-semibold">No page covers this</p>
+              <p className="mt-1">Recon didn't invent a Northwind answer for: {check.gap.join(", ")}. Flagged on the radar for a page owner.</p>
+            </div>
+          ) : null}
           {check.findings.length === 0 && <p className="text-xs text-stone-500">No Northwind rule applies.</p>}
           {check.findings.map((f) => (
             <div key={f.ruleId} className="rounded-xl border border-stone-200 bg-white p-3 text-xs">
@@ -200,5 +220,41 @@ function Composer({ checkId, placeholder }: { checkId?: string; placeholder: str
         </button>
       </div>
     </form>
+  );
+}
+
+const STATUS = {
+  got: { mark: "✓", cls: "text-emerald-700", label: "saw it" },
+  missed: { mark: "○", cls: "text-rose-700", label: "missed" },
+  known: { mark: "✓", cls: "text-stone-400", label: "already knew" },
+  skipped: { mark: "–", cls: "text-stone-400", label: "skipped" },
+};
+
+function Coaching({ check }: { check: Check }) {
+  const items = check.coaching?.insights ?? [];
+  if (!items.length) return null;
+  const waiting = check.stage === "predict";
+  return (
+    <div className="rounded-xl border border-stone-200 bg-white p-3 text-xs">
+      <p className="font-medium text-stone-700">{waiting ? "Waiting for their reasoning" : check.coaching.skipped ? "They chose to skip the reasoning" : "Their reasoning vs. Northwind's"}</p>
+      <ul className="mt-2 space-y-2">
+        {items.map((i) => {
+          const st = waiting && i.status === "missed" ? { mark: "?", cls: "text-sky-600", label: i.before === "missed" ? "missed last time" : "to ask" } : STATUS[i.status];
+          return (
+            <li key={i.id}>
+              <p className="flex gap-1.5">
+                <span className={st.cls}>{st.mark}</span>
+                <span className="text-stone-700">{i.idea}</span>
+              </p>
+              <p className={`ml-4 mt-0.5 ${st.cls}`}>
+                {st.label}
+                {i.before && !waiting ? ` (last time: ${i.before})` : ""}
+              </p>
+              {i.quote && <p className="ml-4 mt-0.5 italic text-stone-500">“{i.quote}”</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

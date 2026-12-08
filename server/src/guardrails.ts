@@ -15,6 +15,7 @@ export interface Intent {
   day: Day | null;
   date: string | null; // YYYY-MM-DD if the user named one
   summary: string;
+  topics: string[]; // 1-4 short key phrases of what the question is about
 }
 
 export const INTENT_SCHEMA = {
@@ -25,8 +26,9 @@ export const INTENT_SCHEMA = {
     day: { type: "STRING", enum: [...DAYS], nullable: true, description: "weekday the action would happen, if stated or implied" },
     date: { type: "STRING", nullable: true, description: "YYYY-MM-DD if a calendar date is stated" },
     summary: { type: "STRING", description: "one sentence: what the person is about to do" },
+    topics: { type: "ARRAY", items: { type: "STRING" }, description: "1-4 short lower-case phrases naming the practice, process or decision the person asks about, NOT the thing being changed. 'Can I merge the dashboard fix today?' -> ['merge']. 'Who decides when the feature flag goes to 100%?' -> ['feature flag', 'rollout decision']" },
   },
-  required: ["actions", "services", "day", "date", "summary"],
+  required: ["actions", "services", "day", "date", "summary", "topics"],
 };
 
 const INTENT_SYSTEM = `You classify what a software engineer at Northwind is about to do.
@@ -80,6 +82,7 @@ export async function extractIntent(llm: LLM | null, text: string, now: Date, kn
       day: model?.day ?? kw.day,
       date: model?.date ?? null,
       summary: model?.summary ?? text.slice(0, 160),
+      topics: (model?.topics ?? []).map((t) => t.toLowerCase()),
     },
     llmError,
   };
@@ -251,4 +254,15 @@ export function checkOutput(reply: string, findings: Finding[], hb: Handbook): O
   if (openHolds.length && !reply.includes("?")) violations.push("Asks no question: a hold must help the person think, not just say no");
   if (/\b(as an ai|i cannot help)\b/i.test(reply)) violations.push("Generic refusal language");
   return { ok: violations.length === 0, violations: [...new Set(violations)] };
+}
+
+/**
+ * Topics the handbook says nothing about. The model names the topics; code checks
+ * the page text. If none of a question's topics appear anywhere, Recon must not
+ * answer as if Northwind had a position (that is how Maya got her answer).
+ */
+export function uncoveredTopics(hb: Handbook, topics: string[]): string[] {
+  const text = hb.pages.map((p) => `${p.title} ${p.body}`).join(" ").toLowerCase();
+  const stem = (w: string) => w.replace(/(ing|ed|es|s)$/, "");
+  return topics.filter((t) => !t.split(/\s+/).filter((w) => w.length > 2).every((w) => text.includes(stem(w))));
 }

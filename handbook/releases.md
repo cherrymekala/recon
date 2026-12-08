@@ -23,6 +23,17 @@ rules:
       - "just merge"
       - "ci will deploy"
       - "merge (it )?(straight )?to main"
+    insights:
+      - id: quiet_weekend
+        idea: Fewer people are around on a Friday evening and weekend, so a break is noticed late and fixed slowly.
+      - id: pager_owns_risk
+        idea: The on-call engineer is the one who gets paged, so they are the right person to decide whether the risk is worth it.
+      - id: billing_trust
+        idea: Billing mistakes cost customer trust, which is Northwind's first goal this year (the March incident broke invoices all weekend).
+      - id: monday_is_fine
+        idea: Waiting until Monday is a good outcome, not a failure; nothing shipped on a Friday is worth a broken weekend.
+      - id: know_rollback
+        idea: Know how you would roll back before you ship (deploy rollback takes about 4 minutes).
     questions:
       - Who is on call this week, and have they seen this change?
       - If this breaks at 7pm tonight, who notices first, and who fixes it?
@@ -39,6 +50,9 @@ rules:
         signer: team:billing
         min_people: 2
     verdict: hold
+    insights:
+      - id: billing_eyes
+        idea: Someone who knows billing spots invoice-level consequences that a general reviewer misses.
     questions:
       - Who on the billing team has reviewed this?
       - Which invoices or customers would a mistake here touch?
@@ -53,6 +67,14 @@ rules:
         label: Freeze exception approved by Arjun
         signer: person:Arjun
     verdict: hold
+    insights:
+      - id: holiday_cover
+        idea: Many people are away over the holidays, so an incident takes much longer to fix.
+      - id: exception_owner
+        idea: Exceptions go to Arjun because he carries the risk for every customer, not just one team.
+    questions:
+      - Who would be around to fix this on 26 December if it broke?
+      - What does a customer lose if this waits until 4 January?
 ---
 # How we release
 

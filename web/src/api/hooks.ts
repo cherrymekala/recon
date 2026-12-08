@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Check, Handbook } from "./types";
+import type { Check, Handbook, Radar } from "./types";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json" } });
@@ -9,6 +9,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 // Checks arrive from people's own AI tools via MCP, so poll for new ones.
 export const useChecks = () => useQuery({ queryKey: ["checks"], queryFn: () => api<Check[]>("/api/checks"), refetchInterval: 3000 });
+export const useRadar = () => useQuery({ queryKey: ["radar"], queryFn: () => api<Radar>("/api/radar"), refetchInterval: 3000 });
 export const useHandbook = () => useQuery({ queryKey: ["handbook"], queryFn: () => api<Handbook>("/api/handbook"), staleTime: Infinity });
 
 export function useAsk() {
@@ -20,6 +21,7 @@ export function useAsk() {
         : api<Check>("/api/check", { method: "POST", body: JSON.stringify({ question: v.text, user: "console" }) }),
     onSuccess: (c) => {
       qc.setQueryData<Check[]>(["checks"], (old = []) => [c, ...old.filter((x) => x.id !== c.id)]);
+      qc.invalidateQueries({ queryKey: ["radar"] });
     },
   });
 }

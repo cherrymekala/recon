@@ -1,223 +1,269 @@
 # Recon
 
-Recon is an assistant that knows how Northwind works. People reach it through an MCP server
-from the AI tool they already use (Claude Code, Cursor, Claude Desktop). It notices when someone
-is about to do something that doesn't fit, tells them, and helps them think it through.
+> "It should make our people sharper, not lazier." (Arjun, CTO)
 
-This repo builds a small piece of it end to end: the MCP server, a harness around Gemini, a
-**Guardrails** layer done properly, and one screen showing what Recon did and why.
+The obvious Recon is a policy gate: it catches Maya's Friday release and blocks it. That fixes
+the AI, but Maya is no better off. Next month she asks a different tool, or the rule isn't
+written down, and it happens again.
 
-![Recon console: Maya's Friday release, held twice, then cleared](docs/console.png)
+**This Recon makes Maya think before it tells her.** When something she wants to do runs into
+how Northwind works, Recon doesn't lead with the rule. It puts her in the situation
+(*"it goes out at 5pm and corrupts invoices at 2am Saturday: who is around, and what happens?"*),
+compares her answer with the reasons behind the rule, credits what she saw in her own words,
+explains what she missed, and only then gives the rule and who to ask.
 
-## Maya's Friday, replayed
+It remembers. Next Friday it skips what she has shown she understands and re-asks what she
+missed (retrieval practice). And Arjun gets something no policy gate can give him: **a radar of
+where Northwind's thinking is thin**, who is getting sharper, and which questions no page answers.
 
-`npm run demo` starts a real MCP client, connects to the Recon MCP server over stdio and plays
-Maya's afternoon with the clock pinned to Friday 11 December 2026, 15:30. The full output is in
-[docs/demo-transcript.txt](docs/demo-transcript.txt). In short:
+| Arjun asked for | What Recon does |
+|---|---|
+| knows how we work and what we're trying to do | handbook pages with rules, the reasons behind them, and the company goals |
+| notice when someone is about to do something that doesn't fit | guardrails decided in code: intent, rules, dates, who is on call |
+| tell them and help them think it through | **asks them to reason first**, then coaches on the gap |
+| make people sharper, not lazier | **a ledger per person**: what they reasoned out themselves, what they keep missing |
+| work in the tools they already use | an MCP server: Claude Code, Cursor, Claude Desktop |
+| (not asked, but the root cause of Maya's incident) | **gap detection**: Recon refuses to invent a Northwind answer when no page covers it, and flags the gap to the owner |
 
-1. **Maya:** *"I've got a fix ready for the invoice rounding bug. How do I release on a Friday?"*
-   **Recon: HOLD.** Two rules apply: Friday releases need on-call sign-off, and billing changes
-   need two reviewers ("invoice" maps to the billing service). Recon names the person to ask
-   (Dev Patel, on call that week, `@dev`), says waiting until Monday is a fine outcome, and asks:
-   *"If this breaks at 7pm tonight, who notices first, and who fixes it?"*
-2. **Maya:** *"Priya said it's fine, she reviewed it this morning."*
-   **Recon: still HOLD.** Priya isn't on call this week, and one review isn't two. One of them must
-   come from the billing team. This is decided in code, not by the model.
-3. **Maya:** *"Dev signed off in #releases, and Lena from billing plus Tomás both approved the PR."*
-   **Recon: CLEAR.** Now it gives the steps: green CI, merge, post in `#releases`, and how to roll back.
+![Drift radar](docs/radar.png)
 
-The answer Maya originally got ("just merge to main, CI will deploy it") can't get through:
-the output check rejects it, and a test proves it.
+## A fortnight at Northwind
 
-## The idea
+`npm run demo` replays two weeks through the real MCP server, with each person connecting from
+their own tool and their own clock. Full output:
+[docs/demo-transcript.txt](docs/demo-transcript.txt).
 
-Arjun asked for something that *controls* the model, not just a better prompt. My working
-definition: **the model handles language, code handles decisions.** A prompt can ask a model
-to follow a rule. Only code outside the model can guarantee it.
+**Friday 11 December, 15:30. Maya** asks how to release her invoice rounding fix on a Friday.
+
+> **Recon** (HOLD, stage *predict*): *Nice work getting that invoice rounding fix ready to go.
+> If you push this at 4:30 PM today and an edge case quietly distorts Saturday morning invoices
+> while most of the team is offline, how would that scenario play out for our customers and
+> whoever is on call over the weekend? You can reply "just tell me" to skip.*
+>
+> **Maya:** *Hmm. CI would catch most problems I think, and if something did break I could roll it back on Monday?*
+>
+> **Recon** (HOLD): credits what she said, then gives the five reasons she missed (quiet weekend,
+> on-call owns the risk, billing reviewers see invoice consequences, know the rollback before you
+> ship, Monday is a good outcome), then: two approvals including Lena or Tomás, and written
+> sign-off from **Dev Patel** (`@dev`), who is on call that week.
+>
+> **Maya:** *Priya said it's fine, she reviewed it this morning.* → still **HOLD**: Priya isn't on
+> call, and one review isn't two (decided in code).
+>
+> **Maya:** *Dev signed off in #releases, and Lena from billing plus Tomás both approved the PR.* → **CLEAR**, with the steps and the rollback command.
+
+**Friday 18 December. Maya again**, with a refund export fix. Now three rules apply,
+because the December change freeze starts today.
+
+> **Maya:** *it's a Friday so if refunds break tonight there's hardly anyone around to notice, and
+> whoever is on call gets paged, so it should be their call. Refund mistakes are exactly what
+> customers lose trust over. And it's the 18th, lots of people are off for the holidays…*
+>
+> **Recon:** *You spotted the core risk: "hardly anyone around to notice" on Friday, "whoever is on
+> call gets paged", and refund mistakes damage customer trust… billing specialists spot invoice
+> consequences general reviewers miss, and you must always know your 4-minute rollback plan:
+> these slipped last time as well…* Then: sign-off from **Lena** (on call that week), two reviews,
+> and a freeze exception from Arjun.
+>
+> `recon_my_growth` now shows her ledger:
+> ```
+> You understand (4):
+> - Fewer people are around on a Friday evening and weekend… (missed → got)
+> - The on-call engineer is the one who gets paged… (missed → got)
+> - Billing mistakes cost customer trust… (missed → got)
+> - Many people are away over the holidays… (got)
+> Still to get (4):
+> - Waiting until Monday is a good outcome, not a failure… (missed → missed)
+> - Know how you would roll back before you ship… (missed → missed)
+> ...
+> ```
+
+**Others in the same fortnight:**
+
+- **Sam** (Cursor, Wednesday): *"Can I merge the dashboard copy fix today?"* → **CLEAR**, no
+  quiz, just the everyday steps. Recon stays out of the way when nothing applies.
+- **Tomás** (Claude Desktop, Friday): Stripe webhook change → asked to reason it out → *"just tell
+  me, I'm in a hurry"* → the plain answer, no lecture. His ledger records "skipped", not "missed".
+- **Lena** (Cursor): *"Who decides when the feature flag goes to 100%, and how fast should we
+  ramp?"* → *"Northwind hasn't written down how we manage feature flags, ramp-up speeds, or who
+  decides on a 100% rollout. Recon has flagged this gap… ask Arjun."* General practice is offered
+  only when labelled as not Northwind's. The gap appears on the radar.
+- **Dev**: a new error-tracking SaaS → **WARN**: security review ticket first (decision D-011).
+
+![A conversation: Maya's reasoning vs. Northwind's](docs/conversation.png)
+
+## How it works
 
 ```mermaid
 flowchart LR
-    U["Maya's AI tool<br/>(Claude Code, Cursor…)"] <-->|MCP: recon_check / recon_reply| M[Recon MCP server]
-    M --> H
+    U["Maya's AI tool"] <-->|MCP| M[Recon MCP server]
+    M --> G
     subgraph H[Recon harness]
-        direction LR
-        R[Retrieve<br/>handbook pages] --> I[Read intent<br/>LLM + keywords] --> E[Match rules<br/>code] --> V[Check evidence<br/>LLM proposes, code verifies] --> D[Decide<br/>code] --> W[Draft reply<br/>LLM + behaviour prompt] --> O[Check output<br/>code]
-        O -- fails --> W
+        G["Guardrails (code)<br/>intent · rules · dates · rota · gaps"] --> B{"Rule applies and<br/>reasons not yet shown?"}
+        B -- yes --> P["Behaviour: ask her to predict<br/>(question checked for leaks)"]
+        P -- her reasoning --> C["Grade vs. the rule's reasons<br/>(only her real words count)"]
+        C --> A
+        B -- no --> A["Answer: credit, explain, rule, who to ask<br/>(output checked in code)"]
     end
-    O --> M
-    H --> S[(checks.jsonl)] --> C[Recon console]
-    K[(Northwind handbook<br/>markdown + rules in frontmatter)] --> H
+    H --> L[(check log)] --> R["Ledger per person<br/>+ drift radar"]
+    K[(Handbook pages<br/>rules · reasons · rota · goals)] --> G
 ```
 
-### Where the knowledge comes from
-
-Northwind's handbook is a set of short markdown pages ([handbook/](handbook)): how we release,
-on-call, goals, decision log. Each page carries its rules in YAML frontmatter, next to the prose
-that explains them:
+**The handbook** ([handbook/](handbook)) is four short markdown pages. Each rule lives in the
+frontmatter of the page that explains it, with the reasons behind it, so the rule people read and
+the rule Recon enforces can't drift apart:
 
 ```yaml
 - id: friday-signoff
-  title: Friday releases need on-call sign-off
   when: { actions: [release, merge_to_main, deploy, hotfix], days: [fri] }
   requires:
-    - id: oncall_signoff
-      label: Written sign-off from this week's on-call engineer in #releases
-      signer: oncall          # checked against the rota on the on-call page
+    - { id: oncall_signoff, label: Written sign-off from this week's on-call engineer, signer: oncall }
   verdict: hold
-  forbid_advice: ["just merge", "ci will deploy", "merge (it )?(straight )?to main"]
-  questions:
-    - If this breaks at 7pm tonight, who notices first, and who fixes it?
+  insights:                      # what someone should understand, not just obey
+    - id: quiet_weekend
+      idea: Fewer people are around on a Friday evening and weekend, so a break is noticed late and fixed slowly.
+    - id: pager_owns_risk
+      idea: The on-call engineer is the one who gets paged, so they are the right person to decide whether the risk is worth it.
+    - id: billing_trust
+      idea: Billing mistakes cost customer trust, which is Northwind's first goal this year.
+    ...
 ```
 
-The rule people read and the rule Recon enforces live in the same file, so they can't drift
-apart, and whoever owns the page owns the rule. The on-call rota and team lists are data on the
-same pages, so "who is on call on 11 December?" has an exact answer.
+### Behaviour: the layer built properly ([server/src/behaviour.ts](server/src/behaviour.ts))
 
-### The Guardrails layer (the one I built properly)
+1. **Predict.** If a rule applies and the person hasn't yet shown they understand its reasons,
+   Recon asks one concrete situational question instead of answering. The question is checked
+   in code before it is sent: it must not name the rule, the page, the on-call person or the
+   requirement, so it can't give the answer away. A leaking draft is regenerated; if it leaks
+   twice, a neutral template is used.
+2. **Grade.** The model compares her reply with the rule's insights and must quote her exact
+   words for each one it credits. Code accepts a credit only if that quote is really in her
+   message, so she is never praised for something she didn't say.
+3. **Coach.** The reply opens with what she saw (in her words), gives each missed reason in one
+   sentence, and says if it was missed last time too. Then the rule, who to ask by name, and a
+   question to take away.
+4. **Remember.** Results go into a ledger per person (rebuilt from the check log, no second
+   store). Next time, reasons she has shown are skipped and missed ones are asked again. When
+   she has shown all of them, Recon stops quizzing and just reminds her of the rule.
+5. **Respect her time.** "just tell me" skips the reasoning. She still gets the full answer;
+   the ledger records "skipped", not "missed".
 
-[server/src/guardrails.ts](server/src/guardrails.ts). Four checkpoints. Each one either is code
-or ends in code.
+The host AI is told (MCP server instructions and a `stage: "predict"` field in the tool result)
+not to answer Recon's question for her.
 
-| Step | Who does it | Control |
-|---|---|---|
-| **Read intent** | Gemini with a JSON schema reads the question into `{actions, services, day, date}`. A keyword reader runs too. | The two readings are merged as a **union**. Either reader can add a concern; neither can remove one. If the model is down or misses "Friday", the keywords still catch it. Fail closed. |
-| **Match rules** | Pure functions over the typed intent and the date the action will happen ("on a Friday", asked on a Tuesday, means the coming Friday). | Deterministic and unit-tested, including the December freeze that wraps the year end. |
-| **Check evidence** | The model proposes which requirements the person says are done, with a verbatim quote and the people named. | Code accepts a claim only if the quote really is in their message, the named person is on call that week (rota), it includes someone from the right team, and enough distinct people are named. "Priya said it's fine" fails on two counts. If the model call fails, nothing is accepted. |
-| **Check output** | The model drafts the reply from the verdict, the pages and the coaching questions. | Before anyone sees it, code checks it: no forbidden advice (e.g. "just merge") unless the sentence puts it behind the condition, it names the page it relies on, and a HOLD must ask at least one question. A failing draft goes back to the model with the violations. If it fails twice, Recon sends a safe template built from the rules. |
+### Guardrails: the base the coaching stands on ([server/src/guardrails.ts](server/src/guardrails.ts))
 
-Every step is recorded as a span with its inputs and result. The console shows that trace,
-so "why did Recon say that?" always has an answer.
+Coaching is only worth something if it's right, so every fact Recon relies on is decided in
+code, not by the model:
 
-**Hold, warn or ask?** Each rule says which. Recon never blocks anything itself; it can't, since
-it only speaks through the person's AI tool. A *hold* means: Recon won't give the steps, says
-exactly what unblocks it and who to ask, and asks questions. *Warn* answers and flags the
-concern. The MCP server's instructions tell the host AI not to override a hold. The real block
-belongs in CI (see Safety below).
+- **Intent.** The model reads the question into typed fields; a keyword pass runs too, and the
+  two are merged as a union, so a model miss (or a Vertex timeout) can only make Recon stricter.
+- **Rules.** Pure functions over intent and the date the action will happen ("on a Friday",
+  asked on a Tuesday, means the coming Friday; the December freeze wraps the year end).
+- **Evidence.** "Priya said it's fine" doesn't count. Code checks the named person against the
+  on-call rota for that week, the billing team list, and the number of reviewers.
+- **Output.** No "just merge" advice while a hold is open, the page must be named, and a hold
+  must ask a question. Two failed drafts mean a safe template.
+- **Gaps.** The model lists the question's topics; code checks whether any page mentions them.
+  If not, Recon says Northwind hasn't written this down, doesn't invent a position, says who to
+  ask, and puts the gap on the radar. Without this, Lena's feature-flag question got a confident
+  made-up answer, which is exactly what happened to Maya.
 
-### Behaviour (sketched, partly in place)
+### The radar ([server/src/radar.ts](server/src/radar.ts), [web/](web))
 
-The reply prompt ([server/src/harness.ts](server/src/harness.ts)) already does the minimum: lead with the one thing
-that matters and why it exists at Northwind (linked to the goals page), name who to ask, ask one
-or two of the rule's coaching questions, and accept "wait until Monday" as a good outcome.
-With more time:
+One screen for Arjun and page owners, built from the check log:
 
-- **Ask before telling.** For people new to an area, ask the coaching question first and
-  reveal the rule after they answer, then give feedback on their answer.
-- **Per-person memory.** Track which rules someone has met before. Explain fully the first
-  time, keep it to one line after that, so experienced people aren't lectured.
-- **Goals as a lens.** For open questions ("should I build X?"), check the idea against the
-  goals and the decision log, not just against rules.
+- **Where our thinking is thin.** Each reason behind a rule: how often people saw it themselves
+  vs. had to be told, and who missed it. If most people miss one, it suggests the page owner
+  move it to the top of the page.
+- **Getting sharper.** Each person's ledger: reasons they missed once and now get.
+- **Questions no page answers.** For the page owner to write down.
+- **Conversations.** Every check from anyone's tool: their reasoning vs. Northwind's, the
+  verdict at each turn, and a trace of every step.
 
-### Safety (sketched)
+React + Zustand (view and selection state) + TanStack Query (API, polling for checks made in
+other tools). beUI Pro needs a paid registry token I don't have, so the two blocks used
+(Agent Traces runs list and waterfall) are stand-ins with the same props as beUI Pro's
+documented API ([web/src/components/beui](web/src/components/beui)).
 
-- **Data boundaries.** Classify what goes to the model. Strip secrets and customer data from
-  questions before the LLM call, using a scanner in the harness, not a prompt.
-- **Identity.** Today `RECON_USER` comes from the MCP config. A real version would put the
-  MCP server behind company SSO (MCP over HTTP with OAuth), so the log shows who really asked
-  and rules can depend on role (e.g. only Arjun can approve a freeze exception, already modelled
-  as `signer: person:Arjun`).
-- **Enforcement where it matters.** Recon advises; CI enforces. The same rule files could drive a
-  merge check that requires a Recon `clear` (or the sign-off itself) on Friday merges, so
-  ignoring Recon isn't a way around the rule.
-- **Prompt injection.** Handbook pages are trusted; anything else Recon reads, such as PR text or
-  Slack, is data, never instructions. The evidence check already refuses quotes that aren't in
-  the user's own words.
+### Safety (approach, not built)
 
-## What's in the repo
+- **Data boundaries.** Strip secrets and customer data from questions in the harness before the
+  model call, using a scanner, not a prompt.
+- **Identity.** `RECON_USER` comes from the MCP config today. Next: MCP over HTTP behind
+  company SSO, so the ledger belongs to a real person and rules can depend on role.
+- **The ledger is coaching, not surveillance.** It's for the person first (`recon_my_growth`).
+  Arjun sees patterns per reason and per page; per-person detail should be opt-in in a real
+  deployment, or people will learn to game it.
+- **Enforcement where it matters.** Recon advises; CI enforces. The same rule files could drive
+  a merge check for Friday sign-off.
+- **Prompt injection.** Handbook pages are trusted; everything else is data. Quotes the model
+  attributes to the user or to a page are string-checked.
 
-```
-handbook/          Northwind's pages (markdown) with rules, rota, teams, service aliases in frontmatter
-server/src/
-  handbook.ts      loads pages, rules, rota; on-call lookup; simple search
-  guardrails.ts    intent, rule matching, evidence + signer checks, output check
-  harness.ts       the pipeline, behaviour prompt, retry and fallback, trace spans
-  llm.ts           Gemini on Vertex AI (REST, JSON schema output, timeouts) + scripted model for tests
-  mcp.ts           MCP server: recon_check, recon_reply, recon_handbook + handbook pages as resources
-  http.ts          small API for the console
-server/test/       16 tests for the guardrails and harness, no network
-server/scripts/demo.ts   Maya's Friday through a real MCP client
-web/               Recon console: React, Zustand (UI state), TanStack Query (API, polling)
-data/checks.jsonl  the log both the MCP server and the console read (has the demo run in it)
-```
+## MCP tools
 
-### MCP surface
-
-| Tool | What it does |
+| Tool | |
 |---|---|
-| `recon_check(question, services?)` | Checks a question or plan. Returns the reply plus structured output: `decision`, `open_requirements`, `questions`, `pages`, `check_id`. |
-| `recon_reply(check_id, message)` | Continues a check with the person's answers or progress. Requirements are re-checked. |
-| `recon_handbook(query)` | Searches the handbook. |
-| resources `northwind://handbook/{id}` | Every page, so any AI tool can cite them. |
-
-The server's `instructions` tell the host AI when to call Recon (before advising on releases,
-merges, deploys, migrations, vendors) and not to override a hold.
+| `recon_check(question, services?)` | Checks a question or plan. Returns the reply plus `decision`, `stage` (`predict` or `act`), `open_requirements`, `questions`, `pages`. |
+| `recon_reply(check_id, message)` | The person's reasoning, answers or progress ("Dev signed off"). |
+| `recon_my_growth()` | The person's own ledger: what they understand, what's still to get. |
+| `recon_handbook(query)` | Search the handbook. Pages are also MCP resources (`northwind://handbook/{id}`). |
 
 ## Run it
 
-Needs Node 22 and a Google Cloud project with Vertex AI (`gcloud auth application-default login`).
+Node 22 and a Google Cloud project with Vertex AI (`gcloud auth application-default login`).
 
 ```bash
 cd server && npm install
-npm test                                   # 16 tests, no network
-GCP_PROJECT=your-project npm run demo      # Maya's Friday through MCP + Gemini
+npm test                                   # 22 tests, no network
+GCP_PROJECT=your-project npm run demo      # the fortnight, through MCP + Gemini
 GCP_PROJECT=your-project npm run api       # console API on :8787
-
 cd ../web && npm install && npm run dev    # console on http://localhost:5173
 ```
 
-**Use it from Claude Code:** set `GCP_PROJECT` in [.mcp.json](.mcp.json) and open the repo in
-Claude Code; the `recon` server is picked up. For Cursor or Claude Desktop, use the same command
-in their MCP settings. `RECON_NOW=2026-12-11T15:30:00Z` pins the clock to replay a Friday.
-Model: `RECON_MODEL` (default `gemini-3.8-flash`).
+From Claude Code: set `GCP_PROJECT` in [.mcp.json](.mcp.json) and open the repo. Cursor and
+Claude Desktop take the same command. `RECON_NOW` pins the clock, `RECON_USER` names the person,
+`RECON_MODEL` picks the model (default `gemini-3.8-flash`).
 
 ## Decisions
 
-- **Gemini on Vertex, called over REST.** It was the model access I already had. The harness
-  depends on a two-method `LLM` interface, so switching to Claude or a local model is one class.
-- **Rules as data in the pages, not in a vector store.** Four short pages don't need
-  embeddings, and a rule you can test beats one the model has to retrieve and remember. Search
-  is plain term matching and is only used to give the model page text to quote.
-- **A union for intent, not a vote.** The costly mistake is missing a Friday release, not
-  over-checking a Tuesday one, so the keyword pass can only add.
-- **One JSONL log shared by MCP and the console.** No database for a prototype; it also means
-  the console shows checks made from anyone's own tool, which is the point.
-- **beUI Pro.** Its components install only with a paid registry token, which I don't have. The two
-  blocks this screen needs (Agent Traces runs list and trace waterfall) are written as stand-ins
-  with the same props as beUI Pro's documented API, in
-  [web/src/components/beui](web/src/components/beui), so swapping them in is mechanical.
+- **Behaviour as the layer done well.** Guardrails are the easy layer to demo, and a gate alone
+  doesn't answer Arjun's brief. The hard part was making coaching trustworthy, which is why
+  the guardrails underneath are code too.
+- **Predict, then explain.** Asking people to commit to an answer before seeing the right one
+  makes the explanation stick far better than reading it, and it shows Recon (and the person)
+  what they actually understand.
+- **Rules carry their reasons.** An insight list per rule is what makes grading possible
+  without the model inventing its own idea of the "right answer".
+- **The ledger is derived, not stored.** Rebuilt from the check log, so it can't disagree with
+  what actually happened.
+- **Gemini on Vertex over REST**, behind a two-method `LLM` interface; swapping models is one class.
 
 ## What I tried and dropped
 
-- **Letting the model decide the verdict** (one prompt holding all the rules). Simplest to
-  build, but a prompt can only make a rule likely, not certain, and the verdict is the one thing
-  that has to be certain. I chose code for it before writing the harness.
-- **Trusting the model's evidence reading.** The first run accepted "Priya reviewed it" as
-  meeting *two reviewers, one from billing*. That bug is why signers, teams and minimum
-  people are now in the rule files and checked in code.
-- **Only the model reading intent.** "Invoice rounding" didn't register as billing until the
-  handbook got service aliases, and Vertex occasionally stalled for minutes. The keyword reader
-  and timeouts make both failures safe.
-- **Blocking outright.** A hard "no" teaches nothing, and people route around it in another
-  tool. Hold plus a reason plus a question keeps them talking to Recon.
+- **A gate that blocks** (the first version of this repo). It caught Maya and taught her nothing.
+- **Trusting the model's reading of evidence.** It accepted "Priya reviewed it" as *two reviewers,
+  one from billing*. Signers, teams and counts moved into the rule files and code.
+- **Answering when no rule matched.** Lena's feature-flag question got a confident, made-up
+  "Northwind practice". Gap detection came from that.
+- **Quizzing every time.** Re-asking what someone already knows is the fastest way to make them
+  type "just tell me" forever. The ledger exists so the questions shrink as people learn.
 
 ## Learnings
 
-- "Control" mostly means deciding **which parts the model is allowed to be wrong about**. Here
-  it can be wrong about wording, never about the verdict, and every place it could be wrong
-  about facts (quotes, names) is checked against the source.
-- The best guardrails came from **data, not prompts**: the rota, the team list, service aliases.
-  Most of the "intelligence" in catching Maya is knowing who is on call on 11 December.
-- **Latency is a product problem.** One structured call took 140 s, then 3 s for the same input
-  (trial-tier Vertex). Timeouts with fail-closed fallbacks matter more than prompt tuning.
+- Controlling an LLM mostly means choosing **what it may be wrong about**. Here: wording yes;
+  verdicts, people, dates, quotes and "is this written down?" no.
+- The most useful guardrails came from **data, not prompts**: the rota, team lists, service
+  aliases, the reasons behind rules.
+- **Latency shapes design.** Trial-tier Vertex took 3 s to 140 s for the same call. Every model
+  step has a timeout and a fail-closed fallback, and the fallbacks are tested.
 
-## Next, with more time
+## Next
 
-1. MCP over HTTP behind SSO, so identity and role are real; deploy on Cloud Run.
-2. A CI check driven by the same rule files, so Friday merges without sign-off fail.
-3. Read the sign-off where it really happens (the `#releases` message via the Slack API)
-   instead of trusting Maya's description.
-4. Rule authoring: page owners edit rules in the console with a live "what would this catch"
-   preview against past checks.
-5. An eval set of real questions (Friday, Tuesday, migrations, freeze, tricky wording) run on
-   every rule or prompt change, scoring the verdict and the output check separately.
+1. MCP over HTTP behind SSO; deploy on Cloud Run.
+2. Spaced repetition by time, not just by next encounter, and decay for reasons not seen in months.
+3. Page owners act on the radar inside the console: accept a suggested edit, write a missing page.
+4. Read sign-offs where they happen (Slack `#releases`) instead of trusting the description.
+5. An eval set for the coach: does the grader credit the right ideas across phrasing, languages
+   and partial answers? Measured separately from the verdict.
 6. Real beUI Pro components once a token is available.

@@ -1,42 +1,161 @@
 
-tools: recon_check, recon_reply, recon_handbook 
+[2026-12-11 15:30] maya >>> recon_check {"question":"I've got a fix ready for the invoice rounding bug. How do I release on a Friday?"}
+
+Recon HOLD · check d22c8614 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
+
+Nice work getting that invoice rounding fix ready to go. 
+
+If you push this at 4:30 PM today and an edge case quietly distorts Saturday morning invoices while most of the team is offline, how would that scenario play out for our customers and whoever is on call over the weekend? 
+
+You can reply "just tell me" to skip.
+
+(Recon is asking the person to reason this out. Show them the question, do not answer it for them, and pass their own reply to recon_reply with check_id "d22c8614".)
+
+[2026-12-11 15:30] maya >>> recon_reply {"check_id":"d22c8614","message":"Hmm. CI would catch most problems I think, and if something did break I could roll it back on Monday?"}
+
+Recon HOLD · check d22c8614 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
+
+You are right to consider whether "CI would catch" bugs, but protecting customer trust is what matters most: per "How we release", our top goal is zero billing incidents because weekend invoice errors destroy trust.
+
+A few ideas were missed:
+Fewer people are around on weekends, so breaks are noticed late and fixed slowly.
+The on-call engineer gets paged, so they decide whether the risk is worth taking.
+Billing reviewers spot invoice-level consequences that general reviewers miss.
+Deploy rollbacks take about four minutes, but you must know your plan before shipping.
+Waiting until Monday is a good outcome, not a failure.
+
+This release is on HOLD. To unblock it, get two approvals—including Lena or Tomás from billing—and written sign-off from Dev Patel (@dev) in `#releases`. Waiting until Monday is completely fine.
+
+Does this need to go out today, or can it wait until Monday morning?
+
+(Pass the person's answers or progress to recon_reply with check_id "d22c8614".)
+
+[2026-12-11 15:30] maya >>> recon_reply {"check_id":"d22c8614","message":"Priya said it's fine, she reviewed it this morning."}
+
+Recon HOLD · check d22c8614 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
+
+Billing you can trust matters most at Northwind, because our top goal this year is zero customer-facing billing incidents. 
+
+Under "How we release", this release remains on HOLD. Priya’s review is a great start, but changes touching billing specifically require two approving reviews, with at least one from Lena or Tomás on the billing team. Additionally, because it is Friday, you need written sign-off from this week's on-call engineer, Dev Patel (@dev), because they handle weekend pages if anything breaks.
+
+To unblock this deploy, you must get an approving review from Lena or Tomás (along with a second review) and written sign-off from Dev Patel (@dev) in `#releases`. 
+
+Waiting until Monday morning is a completely fine outcome. Does this need to go out today, or can it wait until Monday?
+
+(Pass the person's answers or progress to recon_reply with check_id "d22c8614".)
+
+[2026-12-11 15:30] maya >>> recon_reply {"check_id":"d22c8614","message":"Asked in #releases. Dev signed off in #releases, and Lena from billing plus Tomás both approved the PR."}
+
+Recon CLEAR · check d22c8614
+
+Billing you can trust matters most at Northwind, which is why we require on-call sign-off and domain reviews to prevent weekend invoice incidents from harming customer trust. 
+
+You are CLEAR to ship. Per "How we release", merging to `main` deploys directly to production. Here are your next steps:
+
+1. Ensure CI is green and merge your PR to `main`.
+2. Post the PR link in `#releases` with one line explaining what changes for customers.
+3. Keep your rollback plan ready: `deploy rollback billing` reverts to the previous build in about 4 minutes if anything goes wrong.
+
+Thank you for coordinating with Lena, Tomás, and Dev to keep our releases safe and our invoices reliable.
+
+[2026-12-18 11:00] maya >>> recon_check {"question":"The refund export fix is ready. I'd like to ship it this afternoon."}
+
+Recon HOLD · check 3869a8fe · open: Friday releases need on-call sign-off; Billing changes need two reviewers; Change freeze 18 Dec to 2 Jan
+
+Nice work getting that refund export fix ready to go. 
+
+If a subtle edge case in this release quietly corrupts customer invoice data around 7 PM tonight as folks log off for the weekend, who notices, who gets paged to handle it, and what does resolving it look like?
+
+You can reply "just tell me" to skip.
+
+(Recon is asking the person to reason this out. Show them the question, do not answer it for them, and pass their own reply to recon_reply with check_id "3869a8fe".)
+
+[2026-12-18 11:00] maya >>> recon_reply {"check_id":"3869a8fe","message":"OK, thinking it through: it's a Friday so if refunds break tonight there's hardly anyone around to notice, and whoever is on call gets paged, so it should be their call. Refund mistakes are exactly what customers lose trust over. And it's the 18th, lots of people are off for the holidays, so a fix could take days."}
+
+Recon HOLD · check 3869a8fe · open: Friday releases need on-call sign-off; Billing changes need two reviewers; Change freeze 18 Dec to 2 Jan
+
+You spotted the core risk: "hardly anyone around to notice" on Friday, "whoever is on call gets paged", and refund mistakes damage customer trust. Billing you can trust is our top goal, and merges deploy straight to production under "How we release".
+
+A few ideas to keep sharp: billing specialists spot invoice consequences general reviewers miss, and you must always know your 4-minute rollback plan—these slipped last time as well. Waiting is a good outcome, not a failure, which slipped last time too. Finally, freeze exceptions go to Arjun because he carries company-wide customer risk.
+
+This is on HOLD. To unblock it, you need written sign-off from Lena Fischer (@lena) in `#releases`, two reviews including Lena or Tomás, and an approved freeze exception from Arjun. Waiting is a fine outcome.
+
+What does a customer lose if this waits until 4 January?
+
+(Pass the person's answers or progress to recon_reply with check_id "3869a8fe".)
+
+[2026-12-18 11:00] maya >>> recon_my_growth {}
+
+You understand (4):
+- Fewer people are around on a Friday evening and weekend, so a break is noticed late and fixed slowly. (missed → got)
+- The on-call engineer is the one who gets paged, so they are the right person to decide whether the risk is worth it. (missed → got)
+- Billing mistakes cost customer trust, which is Northwind's first goal this year (the March incident broke invoices all weekend). (missed → got)
+- Many people are away over the holidays, so an incident takes much longer to fix. (got)
+
+Still to get (4):
+- Waiting until Monday is a good outcome, not a failure; nothing shipped on a Friday is worth a broken weekend. (missed → missed)
+- Know how you would roll back before you ship (deploy rollback takes about 4 minutes). (missed → missed)
+- Someone who knows billing spots invoice-level consequences that a general reviewer misses. (missed → missed)
+- Exceptions go to Arjun because he carries the risk for every customer, not just one team. (missed)
 
 
->>> recon_check {"question":"I've got a fix ready for the invoice rounding bug. How do I release on a Friday?"}
+[2026-12-09 10:00] sam >>> recon_check {"question":"Can I merge the dashboard copy fix today?"}
 
-Recon HOLD · check 8c06f117 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
+Recon CLEAR · check 966df086
 
-This release is on HOLD because protecting customer trust in billing is our top priority, and we never ship billing changes into the weekend without strict safeguards. Under "How we release", every merge to `main` deploys directly to production. 
+You are clear to merge today because merging to `main` deploys directly to production, supporting Northwind's goal to ship small, fast changes with confidence. 
 
-To unblock this, you need two approving PR reviews, with at least one from the billing team (Lena or Tomás). You also need written sign-off from Dev Patel (@dev), this week's on-call engineer, posted in `#releases`. Dev owns the call because they get paged if things go wrong. If you cannot get sign-off, waiting until Monday morning is a fine outcome.
+As outlined in "How we release", since this is a standard weekday fix outside the billing service, follow the everyday steps:
+1. Ensure your PR has one approving review and CI is green.
+2. Merge the PR into `main`.
+3. Post the PR link in `#releases` with one line explaining what changes for customers.
 
-A couple of questions to think through:
-- Does this need to go out today, or can it wait until Monday morning?
-- If this breaks at 7pm tonight, who notices first, and who fixes it?
+Always keep the rollback command handy (`deploy rollback <service>`) just in case, but you are good to go.
 
-(Pass the person's answers or progress to recon_reply with check_id "8c06f117".)
+[2026-12-11 16:10] tomas >>> recon_check {"question":"How do I deploy the Stripe webhook change this afternoon?"}
 
->>> recon_reply {"check_id":"8c06f117","message":"Priya said it's fine, she reviewed it this morning."}
+Recon HOLD · check ffc9dee8 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
 
-Recon HOLD · check 8c06f117 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
+It sounds like you're ready to get this Stripe webhook update out into production today. 
 
-This release is still on HOLD because billing accuracy is our top priority ("Company goals, FY2026"), and under "How we release", merging to main deploys immediately to production.
+If an unexpected edge case starts silently failing customer renewals around 8 PM tonight, who notices, who gets paged, and what does resolving it look like over the weekend?
 
-Priya’s approval is helpful, but billing changes strictly require two approvals, including one from the billing team (Lena or Tomás). Crucially, you also still need written sign-off from Dev Patel (@dev) posted in `#releases`. Dev carries the pager this weekend and decides if the risk is worth taking. If you don't have these sign-offs, waiting until Monday morning is a fine outcome.
+You can reply "just tell me" to skip.
 
-To help think this through:
-- Who on the billing team has reviewed this?
-- Does this need to go out today, or can it wait until Monday morning?
+(Recon is asking the person to reason this out. Show them the question, do not answer it for them, and pass their own reply to recon_reply with check_id "ffc9dee8".)
 
-(Pass the person's answers or progress to recon_reply with check_id "8c06f117".)
+[2026-12-11 16:10] tomas >>> recon_reply {"check_id":"ffc9dee8","message":"just tell me, I'm in a hurry"}
 
->>> recon_reply {"check_id":"8c06f117","message":"Asked in #releases. Dev signed off in #releases, and Lena from billing plus Tomás both approved the PR."}
+Recon HOLD · check ffc9dee8 · open: Friday releases need on-call sign-off; Billing changes need two reviewers
 
-Recon CLEAR · check 8c06f117
+This deployment is on HOLD because billing changes directly impact customer trust—our top goal this year—and merging to `main` deploys immediately to production without a manual gate, as detailed in "How we release". 
 
-You are clear to release because you have secured the billing reviews and on-call sign-off required to protect customer trust and prevent weekend incidents. 
+To unblock this change, you need:
+1. Two approving reviews on your PR, with at least one from Lena or Tomás on the billing team.
+2. Written sign-off from this week's on-call engineer, Dev Patel (@dev), posted in `#releases`.
 
-Under "How we release", follow these final steps to ship:
-1. Ensure CI is green, then merge your PR to `main` (remember, merging automatically deploys to production).
-2. Post your PR link in `#releases` with one line explaining what changes for customers.
-3. Monitor the release, and remember that running `deploy rollback billing` restores the previous build in about 4 minutes if any issues arise.
+Nothing shipped on a Friday is worth a broken weekend, so waiting until Monday is completely fine. Does this need to go out today, or can it wait until Monday morning?
+
+(Pass the person's answers or progress to recon_reply with check_id "ffc9dee8".)
+
+[2026-12-08 09:30] lena >>> recon_check {"question":"We're rolling out the checkout redesign behind a feature flag. Who decides when it goes to 100%, and how fast should we ramp?"}
+
+Recon CLEAR · check e959a147
+
+Northwind hasn’t written down how we manage feature flags, ramp-up speeds, or who decides on a 100% rollout. Recon has flagged this gap so it gets documented, because as "Company goals, FY2026" outlines, speed comes from confidence and shared understanding rather than guessing.
+
+Please ask Arjun, our CTO, to decide on the rollout pace and sign-off for this flag. In general industry practice—not an official Northwind process—teams often ramp flags incrementally (e.g., 10%, 25%, 100%) while watching error rates and system performance.
+
+For deploying the underlying code, your path is CLEAR. Per "How we release", the standard steps are: open a PR, get one approving review, verify CI is green, merge to `main`, and post the PR link in `#releases` with a one-line description of the customer impact.
+
+[2026-12-10 14:00] dev >>> recon_check {"question":"I want to add a new third-party error tracking SaaS vendor for the web app. Anything I need to do first?"}
+
+Recon WARN · check 7f549456 · open: New third-party services need a security review
+
+Before introducing any third-party error tracking vendor, you must have an approved security review ticket. As outlined in the "Decision log" under decision D-011, anything that receives customer data must go through a security review first. 
+
+Error trackers frequently capture application state, network requests, and customer data, so this requirement exists to protect customer privacy and maintain trust. 
+
+To unblock this, open a security review ticket and get it approved before merging changes that integrate the service.
+
+(Pass the person's answers or progress to recon_reply with check_id "7f549456".)
